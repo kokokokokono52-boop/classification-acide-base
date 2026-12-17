@@ -1,0 +1,165 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.linear_model import LinearRegression
+import matplotlib.dates as mdates
+
+
+
+
+
+df_raw = pd.read_excel("modele_machine_learning.xlsx", sheet_name="Feuil1", header=5)
+
+matieres = df_raw.iloc[0, 2:].tolist()
+
+df = df_raw.iloc[1:].copy()
+df = df.drop(columns=[df.columns[1]])
+
+df.columns = ["Date"] + matieres
+df = df.reset_index(drop=True)
+
+
+
+df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
+
+for m in matieres:
+  df[m] = pd.to_numeric(df[m], errors="coerce")
+
+
+
+df[matieres] = df[matieres].replace(0.0, pd.NA)
+
+
+for m in matieres:
+  df[m] = pd.to_numeric(df[m], errors="coerce")
+  df[m] = df[m].interpolate(method="linear")
+
+
+
+
+
+df = df.sort_values("Date").reset_index(drop=True)
+
+
+fig, axes = plt.subplots(3, 3, figsize=(18, 6))
+axes = axes.flatten()
+
+for i, m in enumerate(matieres):
+  axes[i].bar(df["Date"], df[m], width=0.75, label=m)
+  axes[i].set_title(f"{m} en fonction de la Date")
+  axes[i].set_ylabel("Concentration")
+  axes[i].grid(True, linestyle="--", alpha=0.5)
+  axes[i].legend(loc="best")
+
+  
+  axes[i].xaxis.set_major_locator(mdates.DayLocator(interval=5))
+  axes[i].xaxis.set_major_formatter(mdates.DateFormatter("%d/%m/%Y"))
+  axes[i].tick_params(axis="x", rotation=45, labelsize=8)
+
+for ax in axes[-3:]:
+  ax.set_xlabel("Date (JJ/MM/AAAA)")
+
+plt.suptitle(
+    "Évolution de la concentration de chaque matière selon la Date", fontsize=14
+)
+plt.tight_layout()
+plt.show()
+
+
+
+
+date_ref = df["Date"].min()
+df["Jours"] = (df["Date"] - date_ref).dt.days
+X_train = df[["Jours"]].values
+
+
+cmap = plt.get_cmap("tab10")
+colors = [cmap(i) for i in range(len(matieres))]
+
+fig, axes = plt.subplots(3, 3, figsize=(19, 7))
+axes = axes.flatten()
+
+
+order = np.argsort(df["Jours"].values)
+jours_sorted = df["Jours"].values[order]
+dates_sorted = df["Date"].iloc[order]
+
+for i, m in enumerate(matieres):
+  y = df[m].values
+
+
+  reg = LinearRegression()
+  reg.fit(X_train, y)
+
+
+  y_pred_line = reg.predict(jours_sorted.reshape(-1, 1))
+  r2 = reg.score(X_train, y)
+
+  c = colors[i]
+
+
+  axes[i].scatter(
+      df["Date"], y, color=c, s=26, alpha=0.85, label=f"{m} (données)"
+  )
+
+
+  axes[i].plot(
+      dates_sorted,
+      y_pred_line,
+      color=c,
+      linewidth=2.2,
+      linestyle="-",
+      label=f"Régression (R²={r2:.3f})",
+  )
+
+  axes[i].set_title(f"{m} — Régression Linéaire")
+  axes[i].set_ylabel("Concentration")
+  axes[i].grid(True, linestyle="--", alpha=0.5)
+  axes[i].legend(loc="best", fontsize=8)
+
+  axes[i].xaxis.set_major_locator(mdates.DayLocator(interval=5))
+  axes[i].xaxis.set_major_formatter(mdates.DateFormatter("%d/%m/%Y"))
+  axes[i].tick_params(axis="x", rotation=45, labelsize=8)
+
+for ax in axes[-3:]:
+  ax.set_xlabel("Date (JJ/MM/AAAA)")
+
+plt.suptitle(
+    "Régression Linéaire par matière : points réels et droite de prédiction",
+    fontsize=14,
+)
+plt.tight_layout()
+plt.show()
+
+
+
+df["Date"] = pd.to_datetime(df["Date"])
+df = df.sort_values("Date").reset_index(drop=True)
+
+
+matieres = [col for col in df.columns if col != "Date"]
+
+
+date_ref = df["Date"].min()
+df["Jours"] = (df["Date"] - date_ref).dt.days
+X_train = df[["Jours"]].values
+
+models = {}
+for m in matieres:
+  model = LinearRegression()
+  model.fit(X_train, df[m].values)
+  models[m] = model
+condition=input("si vous voulez faire une preduction a une matiere ecrire oui:")
+while condition=="oui" or condition=="OUI":
+  print("Les matières disponible :", matieres)
+  matiere_choisie = input("choisie une matiere(matalan SiO2) : ").strip()
+  date_str = input("Tapez la date sous la forme suivante (JJ/MM/AAAA, matalan 05/04/2026) : ").strip()
+
+  date_cible = pd.to_datetime(date_str, format="%d/%m/%Y")
+  jours_cible = np.array([[(date_cible - date_ref).days]])
+
+
+  pred = models[matiere_choisie].predict(jours_cible)[0]
+  print(f"\nla Prédiction de {matiere_choisie} dans la date {date_str} est: {pred:.4f} mol/L")
+  condition=input("si vous voulez repeter pour une autre predection ecrire oui sinon ecrire non: ")
+print("merci pour votre participation")
